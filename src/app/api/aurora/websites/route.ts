@@ -44,8 +44,15 @@ export async function GET(request: Request) {
   });
 }
 
-/** Site creations per user per hour (counted per call; each call holds at most 5 sites). */
-const CREATE_CALLS_PER_HOUR = 12;
+/**
+ * Site-creation calls per user per hour (each call holds at most 5 sites). Keyed by the
+ * authenticated user and checked after the admin role check, so anonymous traffic cannot use it up.
+ * Override with AURORA_SITE_CREATE_PER_HOUR (1-1000).
+ */
+function createCallsPerHour(env: NodeJS.ProcessEnv = process.env) {
+  const value = Number(env.AURORA_SITE_CREATE_PER_HOUR);
+  return Number.isInteger(value) && value >= 1 && value <= 1000 ? value : 60;
+}
 
 interface SiteResult {
   created: boolean;
@@ -69,7 +76,7 @@ export async function POST(request: Request) {
     return error;
   }
 
-  if (!rateLimit(`aurora:create-sites:${ctx.userId}`, CREATE_CALLS_PER_HOUR, 60 * 60_000)) {
+  if (!rateLimit(`aurora:create-sites:${ctx.userId}`, createCallsPerHour(), 60 * 60_000)) {
     return errorJson(429, 'rate-limited', 'Demasiadas altas de sitios. Intenta en una hora.');
   }
 
