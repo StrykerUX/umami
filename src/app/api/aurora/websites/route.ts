@@ -47,11 +47,11 @@ export async function GET(request: Request) {
 /**
  * Site-creation calls per user per hour (each call holds at most 5 sites). Keyed by the
  * authenticated user and checked after the admin role check, so anonymous traffic cannot use it up.
- * Override with AURORA_SITE_CREATE_PER_HOUR (1-1000).
+ * AURORA_SITE_CREATE_PER_HOUR can lower it (1-20); 20 is the maximum.
  */
 function createCallsPerHour(env: NodeJS.ProcessEnv = process.env) {
   const value = Number(env.AURORA_SITE_CREATE_PER_HOUR);
-  return Number.isInteger(value) && value >= 1 && value <= 1000 ? value : 60;
+  return Number.isInteger(value) && value >= 1 && value <= 20 ? value : 20;
 }
 
 interface SiteResult {

@@ -92,7 +92,7 @@ públicos (RFC 7591), metadata RFC 8414 / RFC 9728, revocación RFC 7009.
   - Rol Editor+: `aurora_run_report` (por defecto vista previa, sin enviar),
     `aurora_classify_website`, `aurora_upsert_client`, `aurora_save_goal`, `aurora_save_funnel`
     (upsert por nombre), `aurora_upsert_monitor` (solo https en el dominio del sitio o subdominios).
-  - Rol Admin: `aurora_create_sites` — hasta 5 sitios por llamada, 60 llamadas/hora por usuario (`AURORA_SITE_CREATE_PER_HOUR`);
+  - Rol Admin: `aurora_create_sites` — hasta 5 sitios por llamada, 20 llamadas/hora por usuario como máximo (`AURORA_SITE_CREATE_PER_HOUR` solo lo baja);
     dominio normalizado a hostname (sin IPs, puertos, localhost ni `.local`); idempotente por dominio
     (ignora `www.`), un sitio existente se devuelve con `created=false` sin modificarlo; opcional
     cliente/workspace/tags y monitor de uptime. Devuelve el snippet de cada sitio.
@@ -120,7 +120,7 @@ públicos (RFC 7591), metadata RFC 8414 / RFC 9728, revocación RFC 7009.
 | `AURORA_OAUTH_DISABLED` | `1` apaga OAuth (las API keys siguen funcionando) |
 | `AURORA_OAUTH_REDIRECT_URIS` | URLs https exactas permitidas como redirect OAuth (default: callbacks de claude.ai / claude.com) |
 | `AURORA_MCP_WRITE` | `1` para exponer herramientas MCP de escritura (opcional) |
-| `AURORA_SITE_CREATE_PER_HOUR` | Llamadas de alta de sitios por usuario por hora (default 60, máx. 1000) |
+| `AURORA_SITE_CREATE_PER_HOUR` | Llamadas de alta de sitios por usuario por hora (default y máximo 20) |
 | `AURORA_ORG_NAME` | `Aurora` (opcional) |
 
 Worker: `AURORA_CRON_SECRET` (secret) y `AURORA_URL` (var en `wrangler.jsonc`).
