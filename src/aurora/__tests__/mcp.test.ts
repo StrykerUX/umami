@@ -41,11 +41,17 @@ vi.mock('@/app/api/aurora/reports/[id]/run/route', () => mockRoute('run'));
 vi.mock('@/app/api/aurora/reports/runs/[runId]/route', () => mockRoute('run-detail'));
 vi.mock('@/app/api/aurora/uptime/route', () => mockRoute('uptime'));
 vi.mock('@/app/api/aurora/health/details/route', () => mockRoute('health'));
+vi.mock('@/app/api/aurora/websites/[websiteId]/tracking/route', () => mockRoute('tracking'));
+vi.mock('@/app/api/aurora/websites/[websiteId]/install/route', () => mockRoute('install'));
+vi.mock('@/app/api/aurora/websites/[websiteId]/goals/route', () => mockRoute('goals'));
+vi.mock('@/app/api/aurora/websites/[websiteId]/funnels/route', () => mockRoute('funnels'));
+vi.mock('@/app/api/aurora/uptime/[websiteId]/route', () => mockRoute('monitor'));
 
 const { auroraCall, matchAuroraRoute } = await import('../mcp/dispatch');
 const { getAuroraMcpTools, auroraTools, auroraWriteTools } = await import('../mcp');
 const read = await import('../mcp/tools/read');
 const write = await import('../mcp/tools/write');
+const provision = await import('../mcp/tools/provision');
 
 const ID = '11111111-1111-4111-8111-111111111111';
 const ID2 = '22222222-2222-4222-8222-222222222222';
@@ -291,5 +297,129 @@ describe('write tools', () => {
     await expect(
       write.classifyWebsite.handler({ websiteId: ID, tags: ['x'] }, ctx as any),
     ).rejects.toMatchObject({ code: 'access_denied' });
+  });
+});
+
+describe('provisioning tools', () => {
+  test('site creation and goal/funnel/monitor tools are write-gated; helpers are read-only', () => {
+    const off = getAuroraMcpTools({} as any).map(t => t.name);
+    const on = getAuroraMcpTools({ AURORA_MCP_WRITE: '1' } as any).map(t => t.name);
+    for (const name of [
+      'aurora_create_sites',
+      'aurora_save_goal',
+      'aurora_save_funnel',
+      'aurora_upsert_monitor',
+    ]) {
+      expect(off).not.toContain(name);
+      expect(on).toContain(name);
+    }
+    for (const name of [
+      'aurora_get_tracking_code',
+      'aurora_tracking_plan',
+      'aurora_verify_install',
+    ]) {
+      expect(off).toContain(name);
+    }
+  });
+
+  test('aurora_create_sites caps the batch at 5 and posts to the Aurora API', async () => {
+    const sites = Array.from({ length: 6 }, (_, i) => ({ name: `S${i}`, domain: `s${i}.com` }));
+    expect(provision.createSites.inputSchema.safeParse({ sites }).success).toBe(false);
+    expect(provision.createSites.inputSchema.safeParse({ sites: sites.slice(0, 5) }).success).toBe(
+      true,
+    );
+
+    stub('POST websites', {
+      scriptUrl: 'https://a.test/script.js',
+      data: [
+        { created: true, websiteId: ID, name: 'S0', domain: 's0.com', trackingCode: '<script>' },
+      ],
+    });
+    const result = await provision.createSites.handler({ sites: sites.slice(0, 1) }, ctx as any);
+    expect(calls[0].method).toBe('POST');
+    expect(calls[0].body).toEqual({ sites: [{ name: 'S0', domain: 's0.com' }] });
+    expect(result.sites[0].websiteId).toBe(ID);
+  });
+
+  test('aurora_get_tracking_code forwards options as query params', async () => {
+    stub('GET tracking', { websiteId: ID, snippets: { html: 'x' } });
+    await provision.getTrackingCode.handler(
+      { websiteId: ID, domains: ['a.com', 'www.a.com'], excludeSearch: true },
+      ctx as any,
+    );
+    expect(calls[0].params).toEqual({ websiteId: ID });
+    expect(calls[0].url.searchParams.get('domains')).toBe('a.com,www.a.com');
+    expect(calls[0].url.searchParams.get('excludeSearch')).toBe('true');
+  });
+
+  test('aurora_save_goal and aurora_save_funnel build Umami parameters', async () => {
+    stub('PUT goals', { id: ID2, name: 'Signup', created: true });
+    stub('PUT funnels', { id: ID2, name: 'Checkout', created: false });
+    await provision.saveGoal.handler(
+      { websiteId: ID, name: 'Signup', type: 'event', value: 'signup' },
+      ctx as any,
+    );
+    await provision.saveFunnel.handler(
+      {
+        websiteId: ID,
+        name: 'Checkout',
+        windowMinutes: 30,
+        steps: [
+          { type: 'path', value: '/cart' },
+          { type: 'event', value: 'purchase' },
+        ],
+      },
+      ctx as any,
+    );
+    expect(calls[0].body.parameters).toEqual({ type: 'event', value: 'signup' });
+    expect(calls[1].body.parameters).toEqual({
+      window: 30,
+      steps: [
+        { type: 'path', value: '/cart' },
+        { type: 'event', value: 'purchase' },
+      ],
+    });
+  });
+
+  test('aurora_upsert_monitor only accepts https URLs on the site domain', async () => {
+    stub('GET websites', { data: [{ id: ID, domain: 'example.com' }] });
+    stub('PUT monitor', { url: 'https://example.com/', enabled: true, status: 'unknown' });
+
+    await expect(
+      provision.upsertMonitor.handler({ websiteId: ID, url: 'https://evil.com/' }, ctx as any),
+    ).rejects.toMatchObject({ code: 'invalid_input' });
+    await expect(
+      provision.upsertMonitor.handler({ websiteId: ID, url: 'http://example.com/' }, ctx as any),
+    ).rejects.toMatchObject({ code: 'invalid_input' });
+
+    calls.length = 0;
+    await provision.upsertMonitor.handler(
+      { websiteId: ID, url: 'https://shop.example.com/health' },
+      ctx as any,
+    );
+    expect(calls.find(c => c.method === 'PUT')?.body.url).toBe('https://shop.example.com/health');
+
+    calls.length = 0;
+    await provision.upsertMonitor.handler({ websiteId: ID }, ctx as any);
+    expect(calls.find(c => c.method === 'PUT')?.body.url).toBe('https://example.com/');
+  });
+
+  test('aurora_tracking_plan returns code without calling the API', async () => {
+    const plan = await provision.trackingPlan.handler(
+      {
+        events: [
+          { name: 'Comprar Plan', trigger: 'click', properties: { plan: 'pro' } },
+          { name: 'purchase', trigger: 'revenue', currency: 'usd' },
+        ],
+        identify: true,
+      },
+      ctx as any,
+    );
+    expect(calls).toHaveLength(0);
+    expect(plan.events[0]).toMatchObject({ name: 'comprar-plan' });
+    expect((plan.events[0] as any).html).toContain('data-umami-event-plan="pro"');
+    expect((plan.events[1] as any).js).toContain('revenue: total');
+    expect((plan.events[1] as any).js).toContain('"USD"');
+    expect((plan.identify as any)?.js).toContain('umami.identify');
   });
 });

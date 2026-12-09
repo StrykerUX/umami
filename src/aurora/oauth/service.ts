@@ -664,7 +664,8 @@ export async function verifyAccessToken(
   }
 
   const internalToken = createSecureToken(
-    { userId: user.id, role: user.role, pwd: hash(user.password) },
+    // agid marks the session as OAuth-issued for the audit log (see aurora/lib/audit.ts).
+    { userId: user.id, role: user.role, pwd: hash(user.password), agid: grant.id },
     secret(),
     { expiresIn: INTERNAL_SESSION_TTL_SECONDS },
   ) as string;

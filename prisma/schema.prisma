@@ -786,6 +786,23 @@ model AuroraEmailLog {
   @@map("aurora_email_log")
 }
 
+// --- Aurora audit log: who changed what, and through which channel (session, api_key, oauth). ---
+
+model AuroraAuditLog {
+  id        String   @id @map("audit_id") @db.Uuid
+  userId    String?  @map("user_id") @db.Uuid
+  via       String   @db.VarChar(20)
+  grantId   String?  @map("grant_id") @db.Uuid
+  action    String   @db.VarChar(50)
+  targetId  String?  @map("target_id") @db.Uuid
+  detail    Json?
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([createdAt])
+  @@index([targetId])
+  @@map("aurora_audit_log")
+}
+
 // --- Aurora OAuth (MCP connectors such as claude.ai). Tokens are stored as SHA-256 hashes. ---
 
 model AuroraOAuthClient {

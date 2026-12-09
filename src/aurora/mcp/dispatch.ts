@@ -53,6 +53,36 @@ export const AURORA_MCP_ROUTES: readonly AuroraRoute[] = [
     load: () => import('@/app/api/aurora/websites/route'),
   },
   {
+    method: 'POST',
+    path: '/api/aurora/websites',
+    load: () => import('@/app/api/aurora/websites/route'),
+  },
+  {
+    method: 'GET',
+    path: '/api/aurora/websites/{websiteId}/tracking',
+    load: () => import('@/app/api/aurora/websites/[websiteId]/tracking/route'),
+  },
+  {
+    method: 'GET',
+    path: '/api/aurora/websites/{websiteId}/install',
+    load: () => import('@/app/api/aurora/websites/[websiteId]/install/route'),
+  },
+  {
+    method: 'PUT',
+    path: '/api/aurora/websites/{websiteId}/goals',
+    load: () => import('@/app/api/aurora/websites/[websiteId]/goals/route'),
+  },
+  {
+    method: 'PUT',
+    path: '/api/aurora/websites/{websiteId}/funnels',
+    load: () => import('@/app/api/aurora/websites/[websiteId]/funnels/route'),
+  },
+  {
+    method: 'PUT',
+    path: '/api/aurora/uptime/{websiteId}',
+    load: () => import('@/app/api/aurora/uptime/[websiteId]/route'),
+  },
+  {
     method: 'PUT',
     path: '/api/aurora/websites/{websiteId}/meta',
     load: () => import('@/app/api/aurora/websites/[websiteId]/meta/route'),

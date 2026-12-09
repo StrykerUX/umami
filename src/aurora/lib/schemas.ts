@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { AURORA_ROLES, REPORT_FREQUENCIES, REPORT_SCOPES, WORKSPACE_KINDS } from './constants';
 import { normalizeEmail } from './tokens';
+import { MAX_SITES_PER_CALL } from './tracking';
 
 export const workspaceSchema = z.object({
   name: z.string().trim().min(1).max(100),
@@ -97,4 +98,65 @@ export const uptimeResultsSchema = z.object({
       }),
     )
     .max(1000),
+});
+
+// --- Site provisioning (UI API + MCP) ---
+
+export const createSitesSchema = z.object({
+  sites: z
+    .array(
+      z.object({
+        name: z.string().trim().min(1).max(100),
+        domain: z.string().trim().min(3).max(500),
+        workspaceId: z.uuid().nullable().optional(),
+        clientId: z.uuid().nullable().optional(),
+        tags: z.array(z.string().trim().min(1).max(40)).max(20).optional(),
+        /** Create an uptime monitor for https://<domain>/ */
+        monitor: z.boolean().optional(),
+      }),
+    )
+    .min(1)
+    .max(MAX_SITES_PER_CALL),
+});
+
+const csvHosts = z
+  .string()
+  .max(1000)
+  .optional()
+  .transform(v =>
+    v
+      ? v
+          .split(',')
+          .map(s => s.trim())
+          .filter(Boolean)
+      : undefined,
+  );
+const flag = z
+  .enum(['true', 'false', '1', '0'])
+  .optional()
+  .transform(v => (v === undefined ? undefined : v === 'true' || v === '1'));
+
+export const trackingQuerySchema = z.object({
+  domains: csvHosts,
+  excludeSearch: flag,
+  excludeHash: flag,
+  doNotTrack: flag,
+  autoTrack: flag,
+  performance: flag,
+  tag: z
+    .string()
+    .trim()
+    .max(50)
+    .regex(/^[\w.-]*$/)
+    .optional(),
+});
+
+export const installQuerySchema = z.object({
+  minutes: z.coerce
+    .number()
+    .int()
+    .min(5)
+    .max(7 * 24 * 60)
+    .optional(),
+  events: z.string().max(2000).optional(),
 });

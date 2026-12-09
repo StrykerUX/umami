@@ -83,8 +83,26 @@ públicos (RFC 7591), metadata RFC 8414 / RFC 9728, revocación RFC 7009.
 - Lectura Aurora: `aurora_list_workspaces`, `aurora_list_client_types`, `aurora_list_clients`,
   `aurora_list_sites`, `aurora_overview`, `aurora_client_summary`, `aurora_list_reports`,
   `aurora_get_report_run`, `aurora_uptime_status`, `aurora_list_incidents`, `aurora_health` (admin).
-- Escritura (solo con `AURORA_MCP_WRITE=1`, rol Editor+): `aurora_run_report` (por defecto
-  vista previa, sin enviar), `aurora_classify_website`, `aurora_upsert_client`.
+- Instalación (lectura, siempre disponibles): `aurora_get_tracking_code` (HTML, Next.js, GTM,
+  WordPress; opciones `data-domains`, `exclude-search`, `tag`, `auto-track`…), `aurora_tracking_plan`
+  (código para clics, formularios, eventos custom, revenue e `identify`; avisa de datos personales),
+  `aurora_verify_install` (estado `receiving|stale|never` con lo recibido: pageviews, eventos,
+  hostnames; nunca hace peticiones al sitio).
+- Escritura (solo con `AURORA_MCP_WRITE=1`):
+  - Rol Editor+: `aurora_run_report` (por defecto vista previa, sin enviar),
+    `aurora_classify_website`, `aurora_upsert_client`, `aurora_save_goal`, `aurora_save_funnel`
+    (upsert por nombre), `aurora_upsert_monitor` (solo https en el dominio del sitio o subdominios).
+  - Rol Admin: `aurora_create_sites` — hasta 5 sitios por llamada, 12 llamadas/hora por usuario;
+    dominio normalizado a hostname (sin IPs, puertos, localhost ni `.local`); idempotente por dominio
+    (ignora `www.`), un sitio existente se devuelve con `created=false` sin modificarlo; opcional
+    cliente/workspace/tags y monitor de uptime. Devuelve el snippet de cada sitio.
+  - Sin herramientas de borrado.
+- Auditoría: altas de sitios, metas, embudos y monitores quedan en `aurora_audit_log` con usuario y
+  canal (`session`, `api_key` u `oauth` + `grant_id`). El canal sale de la credencial verificada,
+  no de headers.
+- Flujo típico desde claude.ai: "registra estos sitios del cliente X" → `aurora_create_sites` →
+  instalar snippet → `aurora_tracking_plan` → `aurora_save_goal`/`aurora_save_funnel` →
+  `aurora_verify_install`.
 - Las herramientas llaman a `/api/aurora/*` en proceso con la misma API key (`src/aurora/mcp/`).
 
 ## Variables de entorno (Railway)

@@ -2,6 +2,7 @@ import { McpToolError } from '@umami/mcp';
 import { z } from 'zod';
 import { auroraCall } from '../dispatch';
 import { DAYS_DESCRIPTION, defineAuroraTool, iso } from './define';
+import { provisionReadTools } from './provision';
 
 const days = z.number().int().min(1).max(366).optional().describe(DAYS_DESCRIPTION);
 const limit = z
@@ -464,4 +465,5 @@ export const auroraReadTools = [
   uptimeStatus,
   listIncidents,
   health,
+  ...provisionReadTools,
 ];

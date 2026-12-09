@@ -161,3 +161,11 @@ export async function getOrgWebsites(orgId?: string) {
     orderBy: { name: 'asc' },
   });
 }
+
+/** A live website owned by the organization, or null. */
+export async function findOrgWebsite(orgId: string, websiteId: string) {
+  return prisma.client.website.findFirst({
+    where: { id: websiteId, teamId: orgId, deletedAt: null },
+    select: { id: true, name: true, domain: true, createdAt: true },
+  });
+}

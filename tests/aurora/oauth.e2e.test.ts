@@ -84,6 +84,47 @@ async function mcpList(token: string) {
   return { status: res.status, headers: res.headers, body };
 }
 
+async function mcpCall(token: string, name: string, args: Record<string, unknown>) {
+  const res = await fetch(`${BASE}/mcp`, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      accept: 'application/json, text/event-stream',
+      authorization: `Bearer ${token}`,
+      'mcp-method': 'tools/call',
+      'mcp-name': name,
+      'mcp-protocol-version': '2026-07-28',
+    },
+    body: JSON.stringify({
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'tools/call',
+      params: {
+        name,
+        arguments: args,
+        _meta: {
+          'io.modelcontextprotocol/protocolVersion': '2026-07-28',
+          'io.modelcontextprotocol/clientInfo': { name: 'oauth-e2e', version: '1.0.0' },
+          'io.modelcontextprotocol/clientCapabilities': {},
+        },
+      },
+    }),
+  });
+  const text = await res.text();
+  let body: any = null;
+  try {
+    body = JSON.parse(text);
+  } catch {
+    body = text
+      .split('\n')
+      .filter(l => l.startsWith('data:'))
+      .map(l => JSON.parse(l.slice(5)))
+      .find(m => m.id === 1);
+  }
+  expect(res.status, text).toBe(200);
+  return body.result;
+}
+
 async function linkFromEmail(to: string, pathPrefix: string) {
   const rows = (await prisma.client.$queryRawUnsafe(
     `select html from aurora_email_log where $1 = any("to") order by created_at desc limit 1`,
@@ -94,7 +135,7 @@ async function linkFromEmail(to: string, pathPrefix: string) {
   return decodeURIComponent(match[1]);
 }
 
-async function invite(admin: string, role: 'viewer' | 'editor', name: string) {
+async function invite(admin: string, role: 'viewer' | 'editor' | 'admin', name: string) {
   const email = `${name}-${RUN}@example.com`;
   const inv = await api('POST', '/aurora/invites', { kind: 'email', email, role }, admin);
   expect(inv.status, JSON.stringify(inv.data)).toBe(200);
@@ -514,6 +555,24 @@ describe('Aurora OAuth: tokens and MCP', () => {
     );
     expect(change.status, JSON.stringify(change.data)).toBe(200);
     expect((await mcpList(t.access_token)).status).toBe(401);
+  });
+
+  test('sites created through an OAuth connection are audited with the grant', async () => {
+    const owner = await invite(admin, 'admin', 'oaadmin');
+    const t = await connect(owner.token);
+    const result = await mcpCall(t.access_token, 'aurora_create_sites', {
+      sites: [{ name: `OAuth ${RUN}`, domain: `oauth-${RUN}.com` }],
+    });
+    expect(result.isError, JSON.stringify(result)).not.toBe(true);
+    const websiteId = result.structuredContent.sites[0].websiteId;
+    const grant = await prisma.client.auroraOAuthGrant.findFirst({
+      where: { userId: owner.userId, revokedAt: null },
+      orderBy: { createdAt: 'desc' },
+    });
+    const log = await prisma.client.auroraAuditLog.findFirst({
+      where: { action: 'website.create', targetId: websiteId },
+    });
+    expect(log).toMatchObject({ via: 'oauth', userId: owner.userId, grantId: grant?.id });
   });
 
   test('tokens are stored only as hashes', async () => {

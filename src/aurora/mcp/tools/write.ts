@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { auroraCall } from '../dispatch';
 import { defineAuroraTool, iso } from './define';
+import { provisionWriteTools } from './provision';
 
 const WRITE = ' Requires the Editor role or higher.';
 
@@ -114,4 +115,4 @@ export const upsertClient = defineAuroraTool({
   },
 });
 
-export const auroraWriteTools = [runReport, classifyWebsite, upsertClient];
+export const auroraWriteTools = [runReport, classifyWebsite, upsertClient, ...provisionWriteTools];

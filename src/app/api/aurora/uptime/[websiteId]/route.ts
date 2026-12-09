@@ -1,5 +1,6 @@
 import type { z } from 'zod';
 import { auroraRequest, errorJson, json } from '@/aurora/lib/api';
+import { audit } from '@/aurora/lib/audit';
 import { monitorSchema } from '@/aurora/lib/schemas';
 import { normalizeEmail } from '@/aurora/lib/tokens';
 import prisma from '@/lib/prisma';
@@ -40,13 +41,18 @@ export async function PUT(
     }),
   };
 
-  return json(
-    await prisma.client.auroraMonitor.upsert({
-      where: { websiteId },
-      update: data,
-      create: { websiteId, ...data },
-    }),
-  );
+  const monitor = await prisma.client.auroraMonitor.upsert({
+    where: { websiteId },
+    update: data,
+    create: { websiteId, ...data },
+  });
+
+  await audit(ctx, request, 'monitor.upsert', websiteId, {
+    url: monitor.url,
+    enabled: monitor.enabled,
+  });
+
+  return json(monitor);
 }
 
 export async function DELETE(
